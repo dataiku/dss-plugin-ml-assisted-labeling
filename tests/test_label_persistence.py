@@ -1,7 +1,9 @@
 import importlib.util
+import json
 import sys
 import types
 import unittest
+from io import BytesIO
 from pathlib import Path
 from unittest.mock import MagicMock, patch
 
@@ -11,16 +13,15 @@ import pandas as pd
 class TestLabelPersistence(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        base = types.ModuleType('lal.classifiers.base_classifier')
-        base.BaseClassifier = object
-        utils = types.ModuleType('lal.utils')
+        utils = types.ModuleType("lal.utils")
         utils.get_local_categories = lambda: []
-        modules = {'lal': types.ModuleType('lal'), 'lal.classifiers': types.ModuleType('lal.classifiers'),
-                   'lal.classifiers.base_classifier': base, 'lal.utils': utils}
         path = Path(__file__).resolve().parents[1] / 'python-lib/lal/handlers/lal_handler.py'
         spec = importlib.util.spec_from_file_location('test_lal_handler', path)
         cls.module = importlib.util.module_from_spec(spec)
-        with patch.dict(sys.modules, modules):
+        with patch.dict(sys.modules, {"lal.utils": utils}):
+            from lal.classifiers.image_object_classifier import ImageObjectClassifier
+
+            cls.image_classifier = ImageObjectClassifier
             spec.loader.exec_module(cls.module)
 
     def setUp(self):
@@ -52,6 +53,34 @@ class TestLabelPersistence(unittest.TestCase):
 
         self.assertEqual(first["item"]["id"], "first-image")
         self.assertEqual(second["item"]["id"], "second-image")
+        self.assertEqual(back, first)
+
+    def test_history_can_revisit_image_filtered_out_of_active_queue(self):
+        box = {"label": "cat", "top": 0, "left": 0, "width": 10, "height": 10}
+        self.handler.classifier.serialize_label.side_effect = json.dumps
+        for image in ("/filtered.jpg", "/queued.jpg"):
+            self.handler.label({"id": image, "label": [box]}, "user")
+
+        folder = MagicMock()
+        folder.list_paths_in_partition.return_value = ["/filtered.jpg", "/queued.jpg"]
+        folder.get_download_stream.side_effect = lambda path: BytesIO(path.encode())
+        queries = pd.DataFrame({"path": ["/queued.jpg"], "uncertainty": [1.0]})
+        classifier = self.image_classifier(queries_df=queries, folder=folder,
+                                           config={"labels_ds": "labels", "unlabeled": "images"})
+        restarted = self.module.LALHandler(
+            classifier, "label", self.handler.meta_df, self.handler.labels_df,
+        )
+
+        first = restarted.first("user")
+        second = restarted.next(first["item"]["labelId"], "user")
+        back = restarted.previous(second["item"]["labelId"], "user")
+
+        self.assertEqual(classifier.get_all_item_ids_list(), ["/queued.jpg"])
+        self.assertEqual(first["item"]["id"], "/filtered.jpg")
+        self.assertEqual(first["annotation"]["label"], [box])
+        self.assertIn("img", first["item"]["data"]["enriched"])
+        self.assertNotIn("halting", first["item"]["data"])
+        self.assertEqual(second["item"]["data"]["halting"], 0.0)
         self.assertEqual(back, first)
 
     def test_label_relabel_and_skip_persist_single_record(self):

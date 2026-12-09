@@ -68,7 +68,7 @@ class BaseClassifier(ABC):
         enriched = self.get_enriched_item_by_id(sid)
         if enriched:
             result["enriched"] = enriched
-        if self.is_al_enabled:
+        if self.is_al_enabled and sid in self.halting_values_by_id:
             result["halting"] = self.halting_values_by_id[sid]
         return result
 

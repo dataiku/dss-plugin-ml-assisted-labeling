@@ -228,7 +228,7 @@ export default new Vue({
                                         <i class="icon-info-sign" style="flex: 1; text-align: right"></i>
                                     </div>
                                     <halting-criterion-metric
-                                            v-if="config.isAlEnabled"
+                                            v-if="config.isAlEnabled && Number.isFinite(item.data?.halting)"
                                             :thresholds="config.haltingThresholds"
                                             :colors="['#2AA876','#FFD265','#CE4D45']"
                                             :currentValue="item.data.halting"></halting-criterion-metric>
