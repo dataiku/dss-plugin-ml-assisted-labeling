@@ -36,6 +36,24 @@ class TestLabelPersistence(unittest.TestCase):
         self.handler.save_item_label = MagicMock()
         self.handler.save_item_meta = MagicMock()
 
+    def test_history_navigation_after_reloading_saved_annotations(self):
+        for image in ("first-image", "second-image"):
+            self.handler.label({"id": image, "label": ["cat"]}, "user")
+
+        restarted = self.module.LALHandler(
+            self.handler.classifier, "label",
+            self.handler.meta_df.iloc[::-1], self.handler.labels_df,
+        )
+        restarted.classifier.deserialize_label.return_value = ["cat"]
+
+        first = restarted.first("user")
+        second = restarted.next(first["item"]["labelId"], "user")
+        back = restarted.previous(second["item"]["labelId"], "user")
+
+        self.assertEqual(first["item"]["id"], "first-image")
+        self.assertEqual(second["item"]["id"], "second-image")
+        self.assertEqual(back, first)
+
     def test_label_relabel_and_skip_persist_single_record(self):
         result = self.handler.label({'id': 'image', 'label': ['cat']}, 'user')
         self.assertEqual(result['label_id'], 1)
