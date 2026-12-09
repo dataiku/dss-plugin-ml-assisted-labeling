@@ -18,7 +18,17 @@ Pause labeling for all users before running the refresh action, and resume only 
 
 The sampler uses `1 - confidence` for the highest-confidence detection per image; an empty detection list receives 1.0 and is prioritized for labeling. DSS and the underlying model can filter detections by confidence, so their thresholds affect the resulting order. The original dataset must list each image once, and every input image must have a prediction. Folder images not listed in that dataset are excluded from the queue. This recipe supports confidence sampling; margin and entropy require class scores that DeepHub's scoring output does not provide.
 
-The legacy RetinaNet sampler and its object-detection-plugin training actions are no longer available. Existing RetinaNet weights cannot be used with the DeepHub sampler; train a native DeepHub model before scoring. The object-detection app template starts in manual-labeling mode: configure the scoring and query recipes and connect their output to the webapp to enable active learning.
+### Migrate an existing RetinaNet app
+
+Migrate in the existing app project so it keeps its saved annotations and labeling history. The legacy RetinaNet recipes and training actions were removed from the plugin. Train a native DeepHub object detection model using your existing annotations. RetinaNet weights cannot be reused.
+
+1. Pause labeling and wait for any legacy training or query jobs to finish. In **Scenarios**, turn off automatic triggers for **Retrain model** (`Retrain_model`) and any custom scenario that runs the legacy recipes. Stop using the old retraining action. Disabling automatic triggers still allows manual runs.
+2. Open the **Image object labeling** webapp settings and clear **Queries** to switch to manual labeling while you set up DeepHub. Keep **Images to label**, **Labels dataset**, **Labeling metadata dataset**, and **Labels target column name** as configured. Keep the existing categories and image paths so saved annotations still refer to the same images and classes.
+3. Build the [DeepHub Flow](#query-sampling-with-deephub-object-detection) in the same project. Use the existing **Labels dataset** as input to **Reformat image annotations** and set its target column to match the webapp. Train and deploy DeepHub with the converted annotations and the existing image folder. Use a list of paths from that folder as the scoring input and connect the scored dataset, path list, and folder to **DeepHub object detection query sampler**. Write the converted annotations, image paths, predictions, and queries to separate datasets so the Flow never overwrites the original labels or metadata.
+4. Build the new queries dataset. Set **Queries** in the existing webapp to that dataset, save the settings, and restart the webapp backend. Before resuming labeling, check that the webapp can open existing annotations through **First**, **Next**, and **Back** and can load a new sample from the DeepHub queue.
+
+The **Retrain model and refresh queries** action is supplied by the new app template. If the existing instance lacks it, build the DeepHub Flow manually until you configure an equivalent scenario for that project. Keep the legacy scenario disabled.
+
 
 ## Running tests
 
