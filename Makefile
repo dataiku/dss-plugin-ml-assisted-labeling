@@ -27,9 +27,10 @@ PYTHON ?= python3
 define run_tests
 	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
 		$(PYTHON) -m venv "$$tmp"; \
+		"$$tmp/bin/python" -m pip install --upgrade pip; \
 		"$$tmp/bin/python" -m pip install -r $(1); \
 		PATH="$$tmp/bin:$$PATH" PYTHONPATH="$(CURDIR)/python-lib$${PYTHONPATH:+:$$PYTHONPATH}" \
-			"$$tmp/bin/python" -m pytest $(2) --alluredir=tests/allure_report
+			"$$tmp/bin/python" -m pytest -p no:pytest_plugin $(2) --alluredir=tests/allure_report
 endef
 
 .PHONY: plugin tests unit-tests integration-tests integration-refresh-test dist-clean

@@ -1,2 +1,3 @@
 -r ../unit/requirements.txt
 dataiku-api-client>=14,<16
+git+https://github.com/dataiku/dataiku-plugin-tests-utils.git@9470df57b50d3060662684b2813565c7df9c5117#egg=dataiku-plugin-tests-utils

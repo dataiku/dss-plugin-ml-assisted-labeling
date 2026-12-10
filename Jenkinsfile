@@ -22,15 +22,31 @@ pipeline {
          }
       }
       stage('Run Integration Tests') {
-         when { environment name: 'INTEGRATION_TEST_FILES_STATUS_CODE', value: "0"}
-         steps {
-            sh 'echo "Running integration tests"'
-            catchError(stageResult: 'FAILURE') {
-            sh """
-               make integration-tests
-               """
+         when {
+            allOf {
+               environment name: "INTEGRATION_TEST_FILES_STATUS_CODE", value: "0"
+               expression { !env.CHANGE_FORK }
             }
-            sh 'echo "Done with integration tests"'
+         }
+         steps {
+            lock(resource: "ml-assisted-labeling-pr-test-dss") {
+               catchError(stageResult: "FAILURE") {
+                  withCredentials([string(credentialsId: "ml-assisted-labeling-github-variables",
+                                          variable: "GH_TOKEN")]) {
+                     script {
+                        env.PLUGIN_TEST_DSS_URL = sh(
+                            script: "gh api repos/dataiku/dss-plugin-ml-assisted-labeling/actions/variables/PLUGIN_TEST_DSS_URL --jq .value",
+                            returnStdout: true
+                        ).trim()
+                     }
+                  }
+                  sh '''
+                     set -eu
+                     : "${PLUGIN_TEST_DSS_URL:?Set PLUGIN_TEST_DSS_URL in GitHub repository variables}"
+                     make integration-tests
+                  '''
+               }
+            }
          }
       }
    }
