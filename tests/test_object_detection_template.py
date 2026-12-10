@@ -79,6 +79,12 @@ class TestObjectDetectionTemplate(unittest.TestCase):
             self.assertNotIn('Download_weights', scenarios)
             self.assertIn('Restart_webapp', scenarios)
             self.assertIn('Refresh_deephub', scenarios)
+            restart = json.loads(project.read("project_config/scenarios/Restart_webapp.json"))
+            self.assertEqual([step["type"] for step in restart["params"]["steps"]], ["restart_webapp"])
+            self.assertEqual(restart["params"]["steps"][0]["params"]["webAppId"], "xFUUnCL")
+            tiles = [tile for section in app["homepageSections"] for tile in section["tiles"]]
+            restart_tile = next(tile for tile in tiles if tile.get("scenarioId") == "Restart_webapp")
+            self.assertIn("retry only the restart", restart_tile["help"])
             scenario = json.loads(project.read('project_config/scenarios/Refresh_deephub.json'))
             self.assertEqual(scenario['triggers'], [])
             steps = scenario['params']['steps']
