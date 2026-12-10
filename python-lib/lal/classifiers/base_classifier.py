@@ -28,7 +28,7 @@ class BaseClassifier(ABC):
             self.ordered_ids.append(row_id)
 
         if self.is_al_enabled:
-            self.halting_values, self.halting_thr_low, self.halting_thr_high = get_halting_values(self.queries_df.sort_values('uncertainty', ascending=True).uncertainty)
+            self.halting_values, self.halting_thr_low, self.halting_thr_high = get_halting_values(self.queries_df.uncertainty)
             self.halting_values_by_id = dict(zip(self.ordered_ids, self.halting_values))
         else:
             self.halting_values_by_id = None
@@ -40,8 +40,8 @@ class BaseClassifier(ABC):
     def get_df_to_label(self):
         if self.is_al_enabled:
             logging.info("Taking queries dataframe to label")
-            df_to_label = self.queries_df.sort_values('uncertainty', ascending=True)
-            df_to_label = df_to_label[self.initial_df.columns]
+            self.queries_df = self.queries_df.sort_values('uncertainty', ascending=True)
+            df_to_label = self.queries_df[self.initial_df.columns]
         else:
             logging.info("Taking initial dataframe to label")
             df_to_label = self.initial_df

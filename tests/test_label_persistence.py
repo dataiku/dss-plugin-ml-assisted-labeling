@@ -22,6 +22,7 @@ class TestLabelPersistence(unittest.TestCase):
             from lal.classifiers.image_object_classifier import ImageObjectClassifier
 
             cls.image_classifier = ImageObjectClassifier
+            cls.base_classifier = sys.modules["lal.classifiers.base_classifier"]
             spec.loader.exec_module(cls.module)
 
     def setUp(self):
@@ -82,6 +83,38 @@ class TestLabelPersistence(unittest.TestCase):
         self.assertNotIn("halting", first["item"]["data"])
         self.assertEqual(second["item"]["data"]["halting"], 0.0)
         self.assertEqual(back, first)
+
+    def test_queue_and_halting_values_use_the_same_sorted_rows(self):
+        folder = MagicMock()
+        folder.list_paths_in_partition.return_value = ["/a.jpg", "/b.jpg", "/c.jpg", "/d.jpg"]
+        folder.get_download_stream.side_effect = lambda path: BytesIO(path.encode())
+        queries = pd.DataFrame({
+            "path": ["/a.jpg", "/b.jpg", "/c.jpg", "/d.jpg"],
+            "uncertainty": [0.8, 0.2, 0.2, 0.5],
+        })
+        sort_values = pd.DataFrame.sort_values
+        calls = []
+
+        def track_sort(frame, *args, **kwargs):
+            calls.append(frame)
+            return sort_values(frame, *args, **kwargs)
+
+        with patch.object(pd.DataFrame, "sort_values", track_sort):
+            with patch.object(self.base_classifier, "get_halting_values",
+                              return_value=([10, 20, 30, 40], 0, 1)) as scores:
+                classifier = self.image_classifier(
+                    folder=folder, queries_df=queries,
+                    config={"labels_ds": "labels", "unlabeled": "images"},
+                )
+
+        self.assertEqual(len(calls), 1)
+        self.assertEqual(classifier.ordered_ids, ["/b.jpg", "/c.jpg", "/d.jpg", "/a.jpg"])
+        self.assertEqual(scores.call_args.args[0].tolist(), [0.2, 0.2, 0.5, 0.8])
+        self.assertEqual(classifier.halting_values_by_id,
+                         {"/b.jpg": 10, "/c.jpg": 20, "/d.jpg": 30, "/a.jpg": 40})
+        self.assertEqual(list(classifier.df_to_label.columns), ["path"])
+        self.assertEqual(classifier.get_item_by_id("/b.jpg")["halting"], 10)
+        self.assertEqual(classifier.get_item_by_id("/c.jpg")["halting"], 20)
 
     def test_label_relabel_and_skip_persist_single_record(self):
         result = self.handler.label({'id': 'image', 'label': ['cat']}, 'user')
