@@ -1,0 +1,12 @@
+{
+  "meta": {
+    "label": "Guard legacy RetinaNet scenarios",
+    "description": "Stop obsolete RetinaNet query scenarios with DeepHub migration instructions.",
+    "category": "Maintenance",
+    "icon": "icon-warning-sign"
+  },
+  "impersonate": false,
+  "permissions": ["WRITE_CONF"],
+  "resultType": "HTML",
+  "params": []
+}

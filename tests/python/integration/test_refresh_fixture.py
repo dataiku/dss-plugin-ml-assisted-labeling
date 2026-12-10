@@ -1,6 +1,7 @@
 """Run the DeepHub refresh on a disposable copy of a prepared test fixture."""
 
 import json
+import io
 import os
 import re
 import uuid
@@ -148,6 +149,16 @@ def test_refresh_retrains_and_restarts_webapp(dss_client, fail_restart):
         model = project.get_saved_model(model_id)
         old_version = model.get_active_version()["id"]
         old_session = session(project, queries)
+        old_query_paths = {row["path"].lstrip("/") for row in dataset_rows(project.get_dataset(queries))}
+        source_paths = [item["path"] for item in folder.list_contents()["items"]
+                        if item["path"].lower().endswith((".jpg", ".jpeg", ".png"))]
+        assert source_paths, "Fixture must contain at least one JPEG or PNG image"
+        source_path = source_paths[0]
+        extension = os.path.splitext(source_path)[1]
+        added_path = "refresh-test-{}{}".format(uuid.uuid4().hex, extension)
+        assert added_path not in old_query_paths
+        with folder.get_file(source_path) as source_image:
+            folder.put_file(added_path, io.BytesIO(source_image.content))
         webapp = project.get_webapp("xFUUnCL")
         webapp.start_or_restart_backend().wait_for_result()
         old_backend = webapp.get_state().state["runId"]
@@ -198,6 +209,8 @@ def test_refresh_retrains_and_restarts_webapp(dss_client, fail_restart):
 
         sampler_config = sampler["params"]["customConfig"]
         paths = [r[sampler_config["input_path_column"]] for r in dataset_rows(project.get_dataset(manifest))]
+        assert any(path.lstrip("/") == added_path for path in paths), \
+            "The fixture's path preparation must include the newly added image"
         predictions = [(r[sampler_config["path_column"]], r[sampler_config["prediction_column"]])
                        for r in dataset_rows(project.get_dataset(scored))]
         normalize = lambda path: "/" + path.lstrip("/")
@@ -215,6 +228,7 @@ def test_refresh_retrains_and_restarts_webapp(dss_client, fail_restart):
             assert all(0 <= confidence <= 1 for confidence in confidences)
             expected[normalize(path)] = 1 - max(confidences) if confidences else 1.0
         actual = {r["path"]: r["uncertainty"] for r in dataset_rows(project.get_dataset(queries))}
+        assert "/" + added_path in actual, "Refreshing queries must add the new image"
         assert expected
         assert actual == pytest.approx(expected)
     finally:

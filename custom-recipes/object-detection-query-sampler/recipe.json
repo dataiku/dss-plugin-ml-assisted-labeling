@@ -1,0 +1,19 @@
+{
+  "meta": {
+    "label": "RetinaNet query sampler (unsupported)",
+    "description": "Legacy compatibility only. Migrate the labeling app to DeepHub; this recipe cannot run.",
+    "icon": "icon-warning-sign",
+    "supportLevel": "NOT_SUPPORTED"
+  },
+  "kind": "PYTHON",
+  "inputRoles": [
+    {"name": "saved_model", "label": "Legacy model weights", "arity": "UNARY", "required": true,
+     "acceptsDataset": false, "acceptsSavedModel": false, "acceptsManagedFolder": true},
+    {"name": "unlabeled_samples", "label": "Unlabeled images", "arity": "UNARY", "required": true,
+     "acceptsManagedFolder": true, "acceptsDataset": true}
+  ],
+  "outputRoles": [
+    {"name": "queries", "label": "Queries dataset", "arity": "UNARY", "required": true, "acceptsDataset": true}
+  ],
+  "resourceKeys": []
+}
