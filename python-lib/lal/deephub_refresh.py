@@ -116,8 +116,19 @@ def _signature(dataset, labels, metadata, initial_labels=None):
     return digest.digest()
 
 
+def _validate_backend_user(project, webapp):
+    # Scenario restarts use the configured run-as user or the last webapp editor.
+    user = webapp.get("params", {}).get("runAs")
+    if not user:
+        user = (webapp.get("versionTag") or {}).get("lastModifiedBy", {}).get("login")
+    if user and not any(info.login == user and info.enabled for info in project.client.list_users_info()):
+        raise ValueError("The webapp backend user %r is missing or disabled. Update the webapp backend run-as user before refreshing." % user)
+
+
 def refresh_queries(project, scenario, dataset, webapp_id):
-    config = project.get_webapp(webapp_id).get_settings().get_raw()["config"]
+    webapp = project.get_webapp(webapp_id).get_settings().get_raw()
+    _validate_backend_user(project, webapp)
+    config = webapp["config"]
     project_key = project.project_key
     folder = _local(project_key, config.get("unlabeled"))
     labels = _local(project_key, config.get("labels_ds"))

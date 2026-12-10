@@ -63,6 +63,38 @@ class RefreshTests(unittest.TestCase):
         self.assertTrue(all(call.kwargs["build_mode"] == "NON_RECURSIVE_FORCED_BUILD"
                             for call in f.scenario.method_calls))
 
+    def test_backend_user_is_checked_before_building(self):
+        for configured in (True, False):
+            for enabled in (False, None):
+                f = flow()
+                webapp = f.project.get_webapp.return_value.get_settings.return_value.get_raw.return_value
+                webapp["versionTag"] = {"lastModifiedBy": {"login": "editor"}}
+                if configured:
+                    webapp["params"] = {"runAs": "backend"}
+                user = "backend" if configured else "editor"
+                f.project.client.list_users_info.return_value = ([] if enabled is None else
+                    [SimpleNamespace(login=user, enabled=enabled)])
+                with self.subTest(configured=configured, enabled=enabled), self.assertRaisesRegex(ValueError, "missing or disabled"):
+                    run(f)
+                self.assertFalse(f.scenario.method_calls)
+
+    def test_configured_backend_user_takes_precedence_over_editor(self):
+        f = self.flow
+        webapp = f.project.get_webapp.return_value.get_settings.return_value.get_raw.return_value
+        webapp["params"] = {"runAs": "backend"}
+        webapp["versionTag"] = {"lastModifiedBy": {"login": "deleted_editor"}}
+        f.project.client.list_users_info.return_value = [SimpleNamespace(login="backend", enabled=True)]
+        run(f)
+        self.assertTrue(f.scenario.train_model.called)
+
+    def test_last_editor_is_used_without_configured_backend_user(self):
+        f = self.flow
+        webapp = f.project.get_webapp.return_value.get_settings.return_value.get_raw.return_value
+        webapp["versionTag"] = {"lastModifiedBy": {"login": "editor"}}
+        f.project.client.list_users_info.return_value = [SimpleNamespace(login="editor", enabled=True)]
+        run(f)
+        self.assertTrue(f.scenario.train_model.called)
+
     def test_bad_setup_does_not_build(self):
         for change in ("folder", "category", "missing_queries", "duplicate", "malformed", "model_type", "target", "missing_remapping"):
             f = flow()

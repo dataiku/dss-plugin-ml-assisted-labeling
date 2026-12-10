@@ -107,7 +107,8 @@ def test_preflight_rejects_unconfigured_app(app_project):
         _validate_fixture(app_project)
 
 
-def test_refresh_retrains_and_restarts_webapp(dss_client):
+@pytest.mark.parametrize("fail_restart", [False, True], ids=["restart-succeeds", "restart-retry"])
+def test_refresh_retrains_and_restarts_webapp(dss_client, fail_restart):
     """Retrain and check scoring, query contents, session, and webapp restart."""
     source_key = os.environ.get("DSS_ML_LABELING_FIXTURE_PROJECT")
     if not source_key:
@@ -150,7 +151,44 @@ def test_refresh_retrains_and_restarts_webapp(dss_client):
         webapp = project.get_webapp("xFUUnCL")
         webapp.start_or_restart_backend().wait_for_result()
         old_backend = webapp.get_state().state["runId"]
-        project.get_scenario("Refresh_deephub").run_and_wait()
+        refresh = project.get_scenario("Refresh_deephub")
+        if fail_restart:
+            # Fail only the restart step in the disposable project's scenario.
+            settings = refresh.get_settings()
+            steps = settings.get_raw()["params"]["steps"]
+            assert steps[1]["type"] == "restart_webapp"
+            assert steps[1]["params"]["webAppId"] == "xFUUnCL"
+            steps[1]["params"]["webAppId"] = "nonexistent_webapp_for_restart_test"
+            settings.save()
+            details = refresh.run_and_wait(no_fail=True).get_details()
+            assert details["scenarioRun"]["result"]["outcome"] == "FAILED"
+            configured_ids = [step["id"] for step in steps]
+            configured_runs = [run for run in details["stepRuns"] if run["step"]["id"] in configured_ids]
+            assert [(run["step"]["id"], run["result"]["outcome"]) for run in configured_runs] == [
+                (configured_ids[0], "SUCCESS"), (configured_ids[1], "FAILED")
+            ]
+
+            # The restart-only scenario must be the one shipped with the plugin.
+            archive = Path(__file__).resolve().parents[3] / "apps/object-detection/project.zip"
+            with zipfile.ZipFile(archive) as z:
+                expected = json.loads(z.read("project_config/scenarios/Restart_webapp.json"))["params"]["steps"]
+            retry = project.get_scenario("Restart_webapp")
+            actual = retry.get_settings().get_raw()["params"]["steps"]
+            assert [(s["type"], s["params"]) for s in actual] == [(s["type"], s["params"]) for s in expected]
+
+            version_after_refresh = model.get_active_version()["id"]
+            session_after_refresh = session(project, queries)
+            queries_after_refresh = dataset_rows(project.get_dataset(queries))
+            assert version_after_refresh != old_version
+            assert session_after_refresh == old_session + 1
+            assert dataset_rows(project.get_dataset(config["labels_ds"])) == labels_before
+            assert dataset_rows(project.get_dataset(config["metadata_ds"])) == metadata_before
+            retry.run_and_wait()
+            assert model.get_active_version()["id"] == version_after_refresh
+            assert session(project, queries) == session_after_refresh
+            assert dataset_rows(project.get_dataset(queries)) == queries_after_refresh
+        else:
+            refresh.run_and_wait()
         assert model.get_active_version()["id"] != old_version
         assert session(project, queries) == old_session + 1
         assert dataset_rows(project.get_dataset(config["labels_ds"])) == labels_before
