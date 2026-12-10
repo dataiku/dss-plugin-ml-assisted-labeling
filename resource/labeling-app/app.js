@@ -7,9 +7,8 @@ import {ErrorsComponent} from "./components/errors.js";
 import {ImageSample} from "./components/image-sample.js";
 import {ImageCanvas} from "./components/image-object-sample/ImageCanvas.js";
 import {TextArea} from "./components/text-sample/TextArea.js";
-import {loadConfig, savePerIterationConfig} from './components/utils/utils.js'
+import {config, loadConfig, savePerIterationConfig} from './components/utils/utils.js'
 import {HaltingCriterionMetric} from "./components/halting-criterion-metric.js";
-import {config} from './components/utils/utils.js'
 
 Vue.use(VTooltip);
 
@@ -39,6 +38,7 @@ export default new Vue({
 
         isDone: false,
         isFirst: false,
+        historyIsLast: true,
         canLabel: true,
     },
     methods: {
@@ -69,11 +69,13 @@ export default new Vue({
                     this.items.shift();
                 }
                 this.item = this.items[0];
-                this.item.labelIndex = this.countUserAnnotations()
+                if (this.item) {
+                    this.item.labelIndex = this.countUserAnnotations()
+                }
             };
-            if (!this.items || doRemoveHead && this.items.length === 1) {
+            if (!this.items?.length || doRemoveHead && this.items.length === 1) {
                 const fetchBatchPromise = this.fetchBatch();
-                fetchBatchPromise && fetchBatchPromise.then(() => {
+                fetchBatchPromise?.then(() => {
                     doRemoveHead = false;
                     doAssignNextItem();
                 });
@@ -85,24 +87,46 @@ export default new Vue({
         fetchBatch: function () {
             this.canLabel = false;
             if (this.isLastBatch) {
+                this.items = [];
+                this.item = undefined;
                 this.isDone = true;
                 this.canLabel = true;
             } else {
                 let batchPromise = DKUApi.batch();
                 batchPromise.then(data => {
                     this.stats = data.stats;
-                    this.type = data.type;
-                    this.isMultiLabel = data.isMultiLabel;
-                    this.items = data.items;
+                    this.type = data.type ?? this.type;
+                    this.isMultiLabel = data.isMultiLabel ?? this.isMultiLabel;
+                    this.items = data.items || [];
                     this.canLabel = true;
-                    this.isLastBatch = data.isLastBatch;
-                    this.isDone = data.items.length === 0;
+                    this.isLastBatch = data.isLastBatch || data.isDone;
+                    this.isDone = this.items.length === 0;
                     savePerIterationConfig(data.config);
                 }, () => {
                     this.canLabel = true;
                 });
                 return batchPromise;
             }
+        },
+        openHistory(first) {
+            if (!this.canLabel || !this.stats?.history_count) {
+                return;
+            }
+            this.canLabel = false;
+            const request = first ? DKUApi.first() : DKUApi.back(null);
+            request.then(data => {
+                this.item = data.item;
+                this.annotation = data.annotation;
+                this.savedAnnotation = structuredClone(data.annotation);
+                this.isFirst = data.isFirst;
+                this.historyIsLast = data.isLast;
+                this.isDone = false;
+            }, () => {}).finally(() => { this.canLabel = true; });
+        },
+        handleDoneShortcut(event) {
+            if (!this.isDone) return;
+            if (event.code === 'ArrowUp') this.openHistory(true);
+            if (event.code === 'ArrowLeft') this.openHistory(false);
         },
         handleContainerClick: function (ev) {
             if (this.type === "text") {
@@ -113,11 +137,15 @@ export default new Vue({
         }
     },
     mounted: function () {
+        window.addEventListener('keyup', this.handleDoneShortcut);
         this.assignNextItem();
         loadConfig().then(config => {
             this.config = config;
         });
 
+    },
+    beforeDestroy: function () {
+        window.removeEventListener('keyup', this.handleDoneShortcut);
     },
     // language=HTML
     template: `
@@ -209,7 +237,7 @@ export default new Vue({
                                 <span class="stat"><span class="stat-count">{{stats.total}}</span> total</span>
                             </div>
                             <control-buttons :canSkip="!isDone"
-                                             :isFirst="isFirst || !(stats.labeled + stats.skipped)"
+                                             :isFirst="isFirst || !stats.history_count"
                                              :isLabeled="isCurrentItemLabeled()"
                                              :currentStatus="item.status"
                             />
@@ -228,10 +256,13 @@ export default new Vue({
                                         <i class="icon-info-sign" style="flex: 1; text-align: right"></i>
                                     </div>
                                     <halting-criterion-metric
-                                            v-if="config.isAlEnabled && Number.isFinite(item.data?.halting)"
+                                            v-if="config.isAlEnabled && !config.haltingTied && Number.isFinite(item.data?.halting)"
                                             :thresholds="config.haltingThresholds"
                                             :colors="['#2AA876','#FFD265','#CE4D45']"
                                             :currentValue="item.data.halting"></halting-criterion-metric>
+                                    <div class="halting-neutral" v-if="config.isAlEnabled && config.haltingTied && Number.isFinite(item.data?.halting)">
+                                        All query scores are equal; the halting indicator is unavailable.
+                                    </div>
                                     <div v-show="config.stoppingMessages?.length">
                                         <span class="status">
                                             <i class="icon-warning-sign" style="margin-right: 5px"></i>
@@ -243,7 +274,7 @@ export default new Vue({
                                     </div>
                                 </div>
                                 <div slot="popover" style="text-align: left; max-width: 500px">
-                                    <div v-if="config.isAlEnabled">
+                                    <div v-if="config.isAlEnabled && !config.haltingTied">
                                         <p>When Active learning is enabled, the most informative examples with the
                                            highest uncertainty scores are displayed first. </p>
                                         <p>The colored bar is a halting criterion indicator. The indicator starts in
@@ -255,6 +286,9 @@ export default new Vue({
                                            experimenter to retrain model and regenerate queries as often as possible
                                            even if the indicator is still in the green area.
                                         </p>
+                                    </div>
+                                    <div v-if="config.isAlEnabled && config.haltingTied">
+                                        The halting indicator is unavailable when all query scores are equal.
                                     </div>
                                     <div v-if="!config.isAlEnabled">
                                         <p>Active learning is disabled so samples are shown in random order.</p>
@@ -279,7 +313,11 @@ export default new Vue({
             </div>
             <div v-if="!canLabel" class="loading">Loading...</div>
             <div v-if="isDone">
-                <h3>All samples are labeled</h3>
+                <h3>No more samples available</h3>
+                <div class="control-buttons">
+                    <button class="right-panel-button" :disabled="!canLabel || !stats?.history_count" @click="openHistory(true)">first</button>
+                    <button class="right-panel-button" :disabled="!canLabel || !stats?.history_count" @click="openHistory(false)">back</button>
+                </div>
             </div>
         </div>`
 });

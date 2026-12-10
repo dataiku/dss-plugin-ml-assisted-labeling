@@ -1,5 +1,6 @@
 import hashlib
 import logging
+import math
 from abc import abstractmethod, ABC
 
 import pandas as pd
@@ -17,7 +18,7 @@ class BaseClassifier(ABC):
         self.queries_df = queries_df
         self.initial_df = self.get_initial_df()
         self.id_to_index = {}
-        self.ordered_ids = list()
+        self.ordered_ids = []
         self.df_to_label = self.get_df_to_label()
         self.use_prelabeling = config.get('use_prelabeling', False)
         self.prelabeling_strategy = 'classic'
@@ -28,6 +29,9 @@ class BaseClassifier(ABC):
             self.ordered_ids.append(row_id)
 
         if self.is_al_enabled:
+            numeric_scores = pd.to_numeric(self.queries_df.uncertainty, errors='coerce')
+            self.halting_tied = bool(numeric_scores.notna().all() and numeric_scores.map(math.isfinite).all()
+                                     and numeric_scores.nunique() == 1)
             self.halting_values, self.halting_thr_low, self.halting_thr_high = get_halting_values(self.queries_df.uncertainty)
             self.halting_values_by_id = dict(zip(self.ordered_ids, self.halting_values))
         else:

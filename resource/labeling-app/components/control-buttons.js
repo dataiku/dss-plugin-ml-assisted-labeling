@@ -1,10 +1,10 @@
 import {DKUApi} from "../dku-api.js";
 import {shortcut} from "./utils/utils.js";
 
-export let ControlButtons = {
+export const ControlButtons = {
     props: ['isFirst', 'canSkip', 'isLabeled', 'currentStatus'],
-    data: () => {
-        return {isLast: true}
+    data() {
+        return {isLast: this.$root.historyIsLast}
     },
     computed: {
         annotationToSave:function(){
@@ -90,6 +90,23 @@ export let ControlButtons = {
             this.$root.assignNextItem();
             this.isLast = true;
         },
+        handleShortcut(event) {
+            if (shortcut(event)('back')) {
+                this.back();
+            }
+            if (shortcut(event)('next')) {
+                this.next();
+            }
+            if (shortcut(event)('skip')) {
+                void this.skip();
+            }
+            if (shortcut(event)('first')) {
+                this.first();
+            }
+            if (shortcut(event)('last')) {
+                this.unlabeled();
+            }
+        },
         skip: function () {
             return new Promise((resolve, reject) => {
                 if (!this.$root.canLabel) {
@@ -109,23 +126,10 @@ export let ControlButtons = {
         }
     },
     mounted: function () {
-        window.addEventListener("keyup", (event) => {
-            if (shortcut(event)('back')) {
-                this.back();
-            }
-            if (shortcut(event)('next')) {
-                this.next();
-            }
-            if (shortcut(event)('skip')) {
-                this.skip();
-            }
-            if (shortcut(event)('first')) {
-                this.first();
-            }
-            if (shortcut(event)('last')) {
-                this.unlabeled();
-            }
-        }, false);
+        window.addEventListener("keyup", this.handleShortcut, false);
+    },
+    beforeDestroy: function () {
+        window.removeEventListener("keyup", this.handleShortcut, false);
     },
     template: `<div class="control-buttons">
     <button class="right-panel-button" :disabled="isFirst" @click="first()"><span>first</span><code class="keybind"><i class="fas fa-arrow-up"></i></code></i></button>

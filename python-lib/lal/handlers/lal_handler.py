@@ -112,6 +112,7 @@ class LALHandler(object):
             "labeled": len(labeled_samples),
             "total": total_count,
             "skipped": len(skipped_samples),
+            "history_count": len(self.user_meta(user)),
             "perLabel": self.classifier.format_labels_for_stats(labeled_samples[self.lbl_col]).astype(
                 'str').value_counts().to_dict()
         }
@@ -121,6 +122,7 @@ class LALHandler(object):
         result = {"al_enabled": self.classifier.is_al_enabled}
         if self.classifier.is_al_enabled:
             result["halting_thr"] = sorted([self.classifier.halting_thr_low, self.classifier.halting_thr_high])
+            result["halting_tied"] = self.classifier.halting_tied
         result['local_categories'] = get_local_categories()
         result['classifier_config'] = self.classifier.get_relevant_config() or {}
         return result

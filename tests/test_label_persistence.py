@@ -131,6 +131,32 @@ class TestLabelPersistence(unittest.TestCase):
         self.handler.save_item_meta.assert_called()
         self.handler.save_item_label.assert_called()
 
+    def test_history_count_is_specific_to_the_annotator(self):
+        self.handler.label({'id': 'alice-image', 'label': ['cat']}, 'alice')
+        self.handler.skip({'dataId': 'bob-image'}, 'bob')
+        self.handler.classifier.format_labels_for_stats.return_value = pd.Series(['cat'])
+
+        alice = self.module.LALHandler.calculate_stats(self.handler, 'alice')
+        bob = self.module.LALHandler.calculate_stats(self.handler, 'bob')
+        other = self.module.LALHandler.calculate_stats(self.handler, 'other')
+        self.assertEqual((alice['history_count'], bob['history_count'], other['history_count']), (1, 1, 0))
+        self.assertEqual(other['labeled'], 1)  # Shared totals do not indicate this user's history.
+
+    def test_halting_is_neutral_only_for_finite_identical_scores(self):
+        for scores, tied in [([0, 0], True), ([1, 1], True), ([0.7], True),
+                             ([0.7, 0.7000001], False), ([0.1, 0.9], False),
+                             ([float('nan'), 0.5], False), ([float('inf'), float('inf')], False)]:
+            with self.subTest(scores=scores):
+                paths = ['/{}.png'.format(i) for i in range(len(scores))]
+                folder = MagicMock()
+                folder.list_paths_in_partition.return_value = paths
+                queries = pd.DataFrame({'path': paths, 'uncertainty': scores})
+                with patch.object(self.base_classifier, 'get_halting_values',
+                                  return_value=([0.5] * len(scores), 0.2, 0.8)):
+                    classifier = self.image_classifier(folder, queries, {'labels_ds': 'labels', 'unlabeled': 'images'})
+                self.assertIs(classifier.halting_tied, tied)
+                self.assertEqual(classifier.ordered_ids, [row['path'] for _, row in queries.sort_values('uncertainty').iterrows()])
+
 
 if __name__ == '__main__':
     unittest.main()
