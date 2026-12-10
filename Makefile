@@ -33,17 +33,20 @@ define run_tests
 			"$$tmp/bin/python" -m pytest -p no:pytest_plugin $(2) --alluredir=tests/allure_report
 endef
 
-.PHONY: plugin tests unit-tests integration-tests integration-refresh-test dist-clean
+.PHONY: plugin tests unit-tests integration-tests integration-refresh-test integration-browser-test dist-clean
 
 unit-tests:
 	@$(PYTHON) -c 'import json, sys; v = "PYTHON{}{}".format(*sys.version_info[:2]); accepted = json.load(open("code-env/python/desc.json"))["acceptedPythonInterpreters"]; print("Python version {} is {}in acceptedPythonInterpreters".format(v, "" if v in accepted else "not ")); sys.exit(v not in accepted)'
 	$(call run_tests,tests/python/unit/requirements.txt,tests --ignore=tests/python/integration)
 
 integration-tests:
-	$(call run_tests,tests/python/integration/requirements.txt,tests/python/integration --ignore=tests/python/integration/test_refresh_fixture.py)
+	$(call run_tests,tests/python/integration/requirements.txt,tests/python/integration --ignore=tests/python/integration/test_refresh_fixture.py --ignore=tests/python/integration/test_browser_history.py)
 
 integration-refresh-test:
 	$(call run_tests,tests/python/integration/requirements.txt,tests/python/integration/test_refresh_fixture.py)
+
+integration-browser-test:
+	$(call run_tests,tests/python/integration/browser-requirements.txt,tests/python/integration/test_browser_history.py)
 
 tests: unit-tests integration-tests
 
