@@ -29,23 +29,21 @@ pipeline {
             }
          }
          steps {
-            lock(resource: "ml-assisted-labeling-pr-test-dss") {
-               catchError(stageResult: "FAILURE") {
-                  withCredentials([string(credentialsId: "ml-assisted-labeling-github-variables",
-                                          variable: "GH_TOKEN")]) {
-                     script {
-                        env.PLUGIN_TEST_DSS_URL = sh(
-                            script: "gh api repos/dataiku/dss-plugin-ml-assisted-labeling/actions/variables/PLUGIN_TEST_DSS_URL --jq .value",
-                            returnStdout: true
-                        ).trim()
-                     }
+            catchError(stageResult: "FAILURE") {
+               withCredentials([string(credentialsId: "ml-assisted-labeling-github-variables",
+                                       variable: "GH_TOKEN")]) {
+                  script {
+                     env.PLUGIN_TEST_DSS_URL = sh(
+                         script: "gh api repos/dataiku/dss-plugin-ml-assisted-labeling/actions/variables/PLUGIN_TEST_DSS_URL --jq .value",
+                         returnStdout: true
+                     ).trim()
                   }
-                  sh '''
-                     set -eu
-                     : "${PLUGIN_TEST_DSS_URL:?Set PLUGIN_TEST_DSS_URL in GitHub repository variables}"
-                     make integration-tests
-                  '''
                }
+               sh '''
+                  set -eu
+                  : "${PLUGIN_TEST_DSS_URL:?Set PLUGIN_TEST_DSS_URL in GitHub repository variables}"
+                  make integration-tests
+               '''
             }
          }
       }
