@@ -7,45 +7,46 @@ last_commit_id=`git rev-parse HEAD`
 
 
 plugin:
+	@git cat-file -e HEAD:plugin.json 2>/dev/null && \
+		git diff --quiet HEAD -- plugin.json || \
+		(echo "Commit plugin.json before packaging"; exit 1)
 	@echo "[START] Archiving plugin to dist/ folder..."
 	@cat plugin.json | json_pp > /dev/null
 	@rm -rf dist
 	@mkdir dist
-	@echo "{\"remote_url\":\"${remote_url}\",\"last_commit_id\":\"${last_commit_id}\"}" > release_info.json
 	@git archive -v -9 --format zip -o dist/${archive_file_name} HEAD
 	@zip --delete dist/${archive_file_name} "tests/*"
-	@zip -u dist/${archive_file_name} release_info.json
-	@rm release_info.json
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		echo "{\"remote_url\":\"${remote_url}\",\"last_commit_id\":\"${last_commit_id}\"}" > "$$tmp/release_info.json"; \
+		archive="$(CURDIR)/dist/"${archive_file_name}; \
+		(cd "$$tmp" && zip -u "$$archive" release_info.json)
 	@echo "[SUCCESS] Archiving plugin to dist/ folder: Done!"
 
+PYTHON ?= python3
+
+define run_tests
+	@set -e; tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \
+		$(PYTHON) -m venv "$$tmp"; \
+		"$$tmp/bin/python" -m pip install --upgrade pip; \
+		"$$tmp/bin/python" -m pip install -r $(1); \
+		PATH="$$tmp/bin:$$PATH" PYTHONPATH="$(CURDIR)/python-lib$${PYTHONPATH:+:$$PYTHONPATH}" \
+			"$$tmp/bin/python" -m pytest -p no:pytest_plugin $(2) --alluredir=tests/allure_report
+endef
+
+.PHONY: plugin tests unit-tests integration-tests integration-refresh-test integration-browser-test dist-clean
+
 unit-tests:
-	@echo "Running unit tests..."
-	@( \
-		PYTHON_VERSION=`python3 -V 2>&1 | sed 's/[^0-9]*//g' | cut -c 1,2`; \
-		PYTHON_VERSION_IS_CORRECT=`cat code-env/python/desc.json | python3 -c "import sys, json; print(str($$PYTHON_VERSION) in [x[-2:] for x in json.load(sys.stdin)['acceptedPythonInterpreters']]);"`; \
-		if [ $$PYTHON_VERSION_IS_CORRECT == "False" ]; then echo "Python version $$PYTHON_VERSION is not in acceptedPythonInterpreters"; exit 1; else echo "Python version $$PYTHON_VERSION is in acceptedPythonInterpreters"; fi; \
-	)
-	@( \
-		rm -rf ./env/; \
-		python3 -m venv env/; \
-		source env/bin/activate; \
-		pip install --upgrade pip;\
-		pip install --no-cache-dir -r tests/python/unit/requirements.txt; \
-		pip install --no-cache-dir -r code-env/python/spec/requirements.txt; \
-		export PYTHONPATH="$(PYTHONPATH):$(PWD)/python-lib"; \
-		pytest tests/python/unit --alluredir=tests/allure_report || ret=$$?; exit $$ret \
-	)
+	@$(PYTHON) -c 'import json, sys; v = "PYTHON{}{}".format(*sys.version_info[:2]); accepted = json.load(open("code-env/python/desc.json"))["acceptedPythonInterpreters"]; print("Python version {} is {}in acceptedPythonInterpreters".format(v, "" if v in accepted else "not ")); sys.exit(v not in accepted)'
+	$(call run_tests,tests/python/unit/requirements.txt,tests --ignore=tests/python/integration)
 
 integration-tests:
-	@echo "Running integration tests..."
-	@( \
-		rm -rf ./env/; \
-		python3 -m venv env/; \
-		source env/bin/activate; \
-		pip3 install --upgrade pip;\
-		pip install --no-cache-dir -r tests/python/integration/requirements.txt; \
-		pytest tests/python/integration --alluredir=tests/allure_report || ret=$$?; exit $$ret \
-	)
+	$(call run_tests,tests/python/integration/requirements.txt,tests/python/integration --ignore=tests/python/integration/test_refresh_fixture.py --ignore=tests/python/integration/test_browser_history.py)
+
+integration-refresh-test:
+	$(call run_tests,tests/python/integration/requirements.txt,tests/python/integration/test_refresh_fixture.py)
+
+integration-browser-test:
+	$(call run_tests,tests/python/integration/browser-requirements.txt,tests/python/integration/test_browser_history.py)
 
 tests: unit-tests integration-tests
 

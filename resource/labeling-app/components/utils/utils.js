@@ -39,6 +39,7 @@ export function savePerIterationConfig(configResponse) {
     if (config) {
         config.isAlEnabled = configResponse.al_enabled;
         config.haltingThresholds = configResponse.halting_thr;
+        config.haltingTied = configResponse.halting_tied;
         config.stoppingMessages = configResponse.stopping_messages;
     }
 }

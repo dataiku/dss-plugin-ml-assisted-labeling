@@ -8,6 +8,9 @@ def _get_probability_classes(classifier, X):
         return X
     elif classifier.__class__.__module__.split('.')[0] == 'keras':  # Keras models have no predict_proba
         classwise_uncertainty = classifier.predict(X)
+        if classwise_uncertainty.ndim == 2 and classwise_uncertainty.shape[1] == 1:
+            # A binary sigmoid returns only the probability of the positive class.
+            return np.concatenate((1 - classwise_uncertainty, classwise_uncertainty), axis=1)
     else:  # sklearn compatible model
         classwise_uncertainty = classifier.predict_proba(X)
     return classwise_uncertainty
