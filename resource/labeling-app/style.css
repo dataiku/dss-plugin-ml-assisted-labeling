@@ -162,6 +162,11 @@ canvas {
     width: 100%;
 }
 
+.done-screen .control-buttons {
+    justify-content: center;
+    gap: 12px;
+}
+
 .categories-container {
     display: flex;
     flex-wrap: wrap;
