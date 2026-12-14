@@ -5,6 +5,7 @@ pipeline {
    agent { label 'dss-plugin-tests'}
    environment {
         PLUGIN_INTEGRATION_TEST_INSTANCE="$HOME/instance_config.json"
+        PLUGIN_TEST_DSS_URL="http://dku54.dku.sh:15000/"
         UNIT_TEST_FILES_STATUS_CODE = sh(script: 'ls ./tests/*/unit/test*', returnStatus: true)
         INTEGRATION_TEST_FILES_STATUS_CODE = sh(script: 'ls ./tests/*/integration/test*', returnStatus: true)
    }
@@ -30,18 +31,8 @@ pipeline {
          }
          steps {
             catchError(stageResult: "FAILURE") {
-               withCredentials([string(credentialsId: "ml-assisted-labeling-github-variables",
-                                       variable: "GH_TOKEN")]) {
-                  script {
-                     env.PLUGIN_TEST_DSS_URL = sh(
-                         script: "gh api repos/dataiku/dss-plugin-ml-assisted-labeling/actions/variables/PLUGIN_TEST_DSS_URL --jq .value",
-                         returnStdout: true
-                     ).trim()
-                  }
-               }
                sh '''
                   set -eu
-                  : "${PLUGIN_TEST_DSS_URL:?Set PLUGIN_TEST_DSS_URL in GitHub repository variables}"
                   make integration-tests
                '''
             }
