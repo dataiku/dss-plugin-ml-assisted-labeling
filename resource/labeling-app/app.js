@@ -314,7 +314,7 @@ export default new Vue({
             <div v-if="!canLabel" class="loading">Loading...</div>
             <div v-if="isDone" class="done-screen">
                 <h3>No more samples available</h3>
-                <div class="control-buttons">
+                <div class="control-buttons counter-container">
                     <button class="right-panel-button" :disabled="!canLabel || !stats?.history_count" @click="openHistory(true)">first</button>
                     <button class="right-panel-button" :disabled="!canLabel || !stats?.history_count" @click="openHistory(false)">back</button>
                 </div>
