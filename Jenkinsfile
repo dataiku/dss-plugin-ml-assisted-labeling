@@ -5,7 +5,7 @@ pipeline {
    agent { label 'dss-plugin-tests'}
    environment {
         PLUGIN_INTEGRATION_TEST_INSTANCE="$HOME/instance_config.json"
-        PLUGIN_TEST_DSS_URL="http://dku54.dku.sh:15000/"
+        PLUGIN_TEST_DSS_URL="http://localhost:15000/"
         UNIT_TEST_FILES_STATUS_CODE = sh(script: 'ls ./tests/*/unit/test*', returnStatus: true)
         INTEGRATION_TEST_FILES_STATUS_CODE = sh(script: 'ls ./tests/*/integration/test*', returnStatus: true)
    }

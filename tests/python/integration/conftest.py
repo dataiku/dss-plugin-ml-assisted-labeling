@@ -1,5 +1,6 @@
 import json
 import os
+from urllib.parse import urlsplit
 
 import dataikuapi
 import pytest
@@ -15,19 +16,25 @@ def selected_instance():
     if not target_url:
         pytest.fail("Set PLUGIN_TEST_DSS_URL to the test DSS URL", pytrace=False)
 
-    try:
-        with open(path, encoding="utf-8") as stream:
-            instances = json.load(stream)
-        if not isinstance(instances, dict):
-            raise ValueError("Expected an object of DSS instances")
-    except (OSError, ValueError) as exc:
-        pytest.fail("Invalid Jenkins instance configuration: {}".format(exc), pytrace=False)
+    with open(path, encoding="utf-8") as stream:
+        instances = json.load(stream)
+    if not isinstance(instances, dict):
+        raise ValueError("Expected an object of DSS instances")
     matches = [(name, entry) for name, entry in instances.items()
                if isinstance(entry, dict) and isinstance(entry.get("url"), str)
                and entry["url"].rstrip("/") == target_url.rstrip("/")]
     if len(matches) != 1:
-        pytest.fail("PLUGIN_TEST_DSS_URL must uniquely match a DSS entry in the instance configuration",
-                    pytrace=False)
+        entries = []
+        for name, entry in instances.items():
+            value = entry.get("url") if isinstance(entry, dict) else None
+            try:
+                url = urlsplit(value) if isinstance(value, str) else None
+                origin = "{}://{}".format(url.scheme, url.netloc.rsplit("@", 1)[-1]) if url and url.scheme and url.hostname else "<invalid URL>"
+            except ValueError:
+                origin = "<invalid URL>"
+            entries.append("{}: {}".format(name, origin))
+        pytest.fail("PLUGIN_TEST_DSS_URL matched {} DSS entries; expected exactly one. Configured instances: {}".format(
+            len(matches), ", ".join(entries) or "none"), pytrace=False)
     name, instance = matches[0]
 
     url = instance.get("url")
