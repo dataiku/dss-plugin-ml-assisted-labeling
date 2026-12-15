@@ -25,14 +25,14 @@ The sampler uses `1 - confidence` for the highest-confidence detection per image
 The legacy RetinaNet training and query sampling implementations were removed. Create a new object-detection app instance to use DeepHub. Images, categories, annotations, and labeling history are not automatically transferred to the new instance; re-add the images and categories and label the images again. RetinaNet weights cannot be reused.
 
 1. Pause labeling and wait for any legacy training or query jobs to finish. In the old project, deactivate **Retrain model** (`Retrain_model`) and any custom scenario that runs the legacy recipes. Do not run the old **Generate queries** action: it may report success without updating queries. Deactivating a scenario stops automatic triggers but still allows manual runs.
-2. In the plugin settings, open **Code Environment**, select **Change**, then **Create a new one**. Choose a supported Python interpreter (3.9–3.13), select **Build new environment**, and wait for the build to finish. Confirm the new environment is selected for the plugin. Do not rely on **Update** for an old environment: it can retain its original Python version. If a supported interpreter is unavailable, ask a DSS administrator to install or configure one.
+2. In the plugin settings, open **Code Environment**, select **Change**, then **Create a new one**. Choose Python 3.11–3.13 if available (Python 3.9 and 3.10 are supported for compatibility but deprecated in DSS 15), select **Build new environment**, and wait for the build to finish. Confirm the new environment is selected for the plugin. Do not rely on **Update** for an old environment: it can retain its original Python version. If a supported interpreter is unavailable, ask a DSS administrator to install or configure one.
 3. Create a new instance of the **Object detection - ML Assisted Labeling** app. Upload the images to **Source images**, re-add the categories, start the labeling webapp, and label the images again. Keep the old project until you have saved any data you need from it; creating the new instance does not transfer the old labels or history.
 4. To enable active learning, set up the [DeepHub Flow](#query-sampling-with-deephub-object-detection) in the new app project, build the new queries dataset, and select it as **Queries** in the labeling webapp settings. Restart the webapp, then check that the new queue loads before resuming labeling.
 
 
 ## Running tests
 
-Run `make tests` with a supported Python version (3.9–3.13), `venv` and pip. Use `make tests PYTHON=python3.11` to select a different interpreter. The tests install their requirements with pip in temporary environments. Unit test results are written to `tests/allure_report`.
+Run `make tests` with Python 3.11–3.13, `venv` and pip. Python 3.9 and 3.10 are supported for compatibility but deprecated in DSS 15. Use `make tests PYTHON=python3.11` to select a different interpreter. The tests install their requirements with pip in temporary environments. Unit test results are written to `tests/allure_report`.
 
 Edit runtime dependencies directly in `code-env/python/spec/requirements.txt`. The unit tests include those dependencies and add their tooling through `tests/python/unit/requirements.txt`. The integration tests also install the DSS API client through `tests/python/integration/requirements.txt`.
 
