@@ -35,6 +35,16 @@ def custom_recipe(project, name, recipe_type, inputs, output_role, output, confi
     return recipe
 
 
+def run_recipe(recipe):
+    """Report DSS job details before the temporary project is removed."""
+    job = recipe.run(no_fail=True)
+    status = job.get_status()
+    if status.get("baseStatus", {}).get("state") != "DONE":
+        pytest.fail("DSS job {} failed. Status: {}\nJob log:\n{}".format(
+            job.id, json.dumps(status, default=str), job.get_log()), pytrace=False)
+    return job
+
+
 def dataset_rows(dataset):
     columns = [column["name"] for column in dataset.get_schema()["columns"]]
     return [dict(zip(columns, row)) for row in dataset.iter_rows()]
@@ -63,7 +73,7 @@ def test_sampler_scores_images_and_failed_run_does_not_advance_session(app_proje
                             {"input_path_column": "path", "path_column": "path", "prediction_column": "prediction"})
 
     before = session(project, output.name)
-    sampler.run()
+    run_recipe(sampler)
     result = {row["path"]: row["uncertainty"] for row in dataset_rows(output)}
     assert result == {"/a.jpg": pytest.approx(0.2), "/b.jpg": pytest.approx(1.0)}
     assert session(project, output.name) == before + 1
@@ -85,7 +95,7 @@ def test_annotation_export_converts_labeling_boxes(app_project):
     recipe = custom_recipe(app_project, "test_export", "CustomCode_ml-assisted-labeling-deephub-export",
                            {"input_dataset": "test_labels"}, "output_dataset", output.name,
                            {"target_column": "label"})
-    recipe.run()
+    run_recipe(recipe)
     rows = dataset_rows(output)
     assert len(rows) == 1
     assert rows[0]["path"] == "a.jpg"

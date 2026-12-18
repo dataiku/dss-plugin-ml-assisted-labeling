@@ -16,10 +16,13 @@ def selected_instance():
     if not target_url:
         pytest.fail("Set PLUGIN_TEST_DSS_URL to the test DSS URL", pytrace=False)
 
-    with open(path, encoding="utf-8") as stream:
-        instances = json.load(stream)
-    if not isinstance(instances, dict):
-        raise ValueError("Expected an object of DSS instances")
+    try:
+        with open(path, encoding="utf-8") as stream:
+            instances = json.load(stream)
+        if not isinstance(instances, dict):
+            raise ValueError("Expected an object of DSS instances")
+    except (OSError, ValueError) as exc:
+        pytest.fail("Invalid Jenkins instance configuration: {}".format(exc), pytrace=False)
     matches = [(name, entry) for name, entry in instances.items()
                if isinstance(entry, dict) and isinstance(entry.get("url"), str)
                and entry["url"].rstrip("/") == target_url.rstrip("/")]
