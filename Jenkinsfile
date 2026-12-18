@@ -5,6 +5,7 @@ pipeline {
    agent { label 'dss-plugin-tests'}
    environment {
         PLUGIN_INTEGRATION_TEST_INSTANCE="$HOME/instance_config.json"
+        PLUGIN_TEST_DSS_URL="http://localhost:15000/"
         UNIT_TEST_FILES_STATUS_CODE = sh(script: 'ls ./tests/*/unit/test*', returnStatus: true)
         INTEGRATION_TEST_FILES_STATUS_CODE = sh(script: 'ls ./tests/*/integration/test*', returnStatus: true)
    }
@@ -21,19 +22,22 @@ pipeline {
             sh 'echo "Done with unit tests"'
          }
       }
-      /* No integration test yet, uncomment if you had integration tests to this plugin
       stage('Run Integration Tests') {
-         when { environment name: 'INTEGRATION_TEST_FILES_STATUS_CODE', value: "0"}
-         steps {
-            sh 'echo "Running integration tests"'
-            catchError(stageResult: 'FAILURE') {
-            sh """
-               make integration-tests
-               """
+         when {
+            allOf {
+               environment name: "INTEGRATION_TEST_FILES_STATUS_CODE", value: "0"
+               expression { !env.CHANGE_FORK }
             }
-            sh 'echo "Done with integration tests"'
          }
-      } */
+         steps {
+            catchError(stageResult: "FAILURE") {
+               sh '''
+                  set -eu
+                  make integration-tests
+               '''
+            }
+         }
+      }
    }
    post {
      always {

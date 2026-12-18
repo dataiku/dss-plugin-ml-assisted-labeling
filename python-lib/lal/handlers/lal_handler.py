@@ -53,7 +53,7 @@ class LALHandler(object):
         self.lbl_col = label_col_name
         self.lbl_id_col = label_col_name + "_id"
         self._skipped = {}
-        self.meta_df = meta_df.set_index(self.lbl_id_col, drop=False)
+        self.meta_df = meta_df.reset_index(drop=True)
         self.labels_df = labels_df
         self.do_users_share_labels = do_users_share_labels
         self.last_used_label_id = self.meta_df[self.lbl_id_col].max() if len(self.meta_df) else 0
@@ -112,6 +112,7 @@ class LALHandler(object):
             "labeled": len(labeled_samples),
             "total": total_count,
             "skipped": len(skipped_samples),
+            "history_count": len(self.user_meta(user)),
             "perLabel": self.classifier.format_labels_for_stats(labeled_samples[self.lbl_col]).astype(
                 'str').value_counts().to_dict()
         }
@@ -121,6 +122,7 @@ class LALHandler(object):
         result = {"al_enabled": self.classifier.is_al_enabled}
         if self.classifier.is_al_enabled:
             result["halting_thr"] = sorted([self.classifier.halting_thr_low, self.classifier.halting_thr_high])
+            result["halting_tied"] = self.classifier.halting_tied
         result['local_categories'] = get_local_categories()
         result['classifier_config'] = self.classifier.get_relevant_config() or {}
         return result
@@ -156,10 +158,10 @@ class LALHandler(object):
             'annotator': user,
         }
         self.meta_df = self.meta_df[self.meta_df[self.lbl_id_col] != lbl_id]
-        self.meta_df = self.meta_df.append(meta, ignore_index=True)
+        self.meta_df = pd.concat([self.meta_df, pd.DataFrame([meta])], ignore_index=True)
 
         self.labels_df = self.labels_df[self.labels_df[self.lbl_id_col] != lbl_id]
-        self.labels_df = self.labels_df.append(label, ignore_index=True)
+        self.labels_df = pd.concat([self.labels_df, pd.DataFrame([label])], ignore_index=True)
 
         self.save_item_label(self.labels_df, label)
         self.save_item_meta(self.meta_df, meta)
@@ -282,7 +284,7 @@ class LALHandler(object):
             'annotator': user,
         }
         self.meta_df = self.meta_df[self.meta_df[self.lbl_id_col] != lbl_id]
-        self.meta_df = self.meta_df.append(meta, ignore_index=True)
+        self.meta_df = pd.concat([self.meta_df, pd.DataFrame([meta])], ignore_index=True)
 
         if label_id:
             self.labels_df = self.labels_df[self.labels_df[self.lbl_id_col] != lbl_id]
